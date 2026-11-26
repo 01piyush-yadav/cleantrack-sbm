@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # CleanTrack: AI-Based Area Cleanliness Monitoring System (Swachh Bharat Mission)
 
 CleanTrack is a full-stack, mobile-first web application built with **Flask**, **SQLAlchemy**, **Leaflet.js**, **Chart.js**, **scikit-learn (DBSCAN)**, and **MobileNetV2 (Keras/TensorFlow + CV fallback)** to monitor urban ward cleanliness, verify citizen waste reports, coordinate sanitation workers, and compute real-time Cleanliness Index scores.
@@ -79,3 +80,6 @@ Set the `DATABASE_URL` environment variable before starting the app:
 ```bash
 export DATABASE_URL="postgresql://username:password@localhost:5432/cleantrack"
 ```
+=======
+# cleantrack-sbm
+>>>>>>> a398c1343863089c8b53d9aa35e4ceba5a75858b
