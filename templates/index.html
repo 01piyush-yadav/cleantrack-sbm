@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Live Cleanliness Map · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="map-shell">
+  <div id="liveMap" aria-label="Live ward cleanliness and hotspot map"></div>
+
+  <aside class="map-overlay-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+      <h2 style="margin:0;font-size:1.05rem">Patna Live Cleanliness</h2>
+      <a href="{{ url_for('main.leaderboard') }}" style="font-size:0.8rem;font-weight:600">Full Leaderboard →</a>
+    </div>
+
+    <div class="grid grid-3" style="gap:0.45rem;margin-bottom:0.75rem;text-align:center">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.45rem">
+        <div style="font-size:1.1rem;font-weight:800;color:#b91c1c">{{ hotspot_count }}</div>
+        <div style="font-size:0.7rem;color:#475569">Hotspots</div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.45rem">
+        <div style="font-size:1.1rem;font-weight:800;color:#c2410c">{{ open_reports }}</div>
+        <div style="font-size:0.7rem;color:#475569">Open Issues</div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.45rem">
+        <div style="font-size:1.1rem;font-weight:800;color:#15803d">{{ resolved_reports }}</div>
+        <div style="font-size:0.7rem;color:#475569">Resolved</div>
+      </div>
+    </div>
+
+    <div style="border-top:1px solid #e2e8f0;padding-top:0.65rem;margin-bottom:0.75rem;font-size:0.84rem">
+      <strong>Map Layers & Filter</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-top:0.4rem">
+        <label><input type="checkbox" id="toggleWards" checked /> Wards</label>
+        <label><input type="checkbox" id="toggleHotspots" checked /> Hotspots</label>
+        <label><input type="checkbox" id="toggleReports" checked /> Reports</label>
+      </div>
+      <select id="mapStatusFilter" class="form-control" style="margin-top:0.45rem;padding:0.35rem 0.5rem;font-size:0.82rem">
+        <option value="all">Show All Report Statuses</option>
+        <option value="Submitted">Submitted</option>
+        <option value="Verified by AI">Verified by AI</option>
+        <option value="Assigned">Assigned</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Resolved">Resolved</option>
+      </select>
+    </div>
+
+    <div style="border-top:1px solid #e2e8f0;padding-top:0.65rem">
+      <strong style="font-size:0.86rem">Top & Critical Wards</strong>
+      <div style="display:flex;flex-direction:column;gap:0.45rem;margin-top:0.5rem">
+        {% for item in ward_cards %}
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.5rem;border:1px solid #e2e8f0;border-radius:8px;background:#fff">
+            <div>
+              <div style="font-weight:600;font-size:0.84rem">{{ item.ward.name }}</div>
+              <div style="font-size:0.72rem;color:#64748b">CI Score: {{ item.score }}/100</div>
+            </div>
+            <span class="band-badge {{ item.band.badge_class }}">{{ item.band.symbol }} {{ item.band.label }} ({{ item.band.color_name }})</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+
+  <div class="map-legend" aria-label="Accessible Cleanliness Index Legend">
+    <strong>Cleanliness Index Bands (Colour + Symbol + Label)</strong>
+    <div class="legend-row">
+      <span class="band-badge band-clean">● 80–100 Clean (Green)</span>
+      <span class="band-badge band-moderate">▲ 60–79 Moderate (Yellow)</span>
+      <span class="band-badge band-poor">◆ 40–59 Poor (Orange)</span>
+      <span class="band-badge band-critical">■ &lt;40 Critical (Red)</span>
+    </div>
+  </div>
+</div>
+
+<a href="{{ url_for('main.report_page') if current_user.is_authenticated else url_for('auth.login_page', next=url_for('main.report_page')) }}" class="fab-report">
+  + Report Issue
+</a>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/map.js') }}"></script>
+{% endblock %}

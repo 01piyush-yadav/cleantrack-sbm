@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Ward Leaderboard · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>Cleanest Wards Public Leaderboard</h1>
+      <p>7-day Cleanliness Index = 50% Image AI Score + 30% Open Complaint Load + 20% 48h Resolution SLA</p>
+    </div>
+    <a href="{{ url_for('main.index') }}" class="btn btn-secondary">Back to Live Map</a>
+  </div>
+
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Ward</th>
+          <th>City</th>
+          <th>Cleanliness Index</th>
+          <th>Accessible Band</th>
+          <th>Image Score</th>
+          <th>Complaint Score</th>
+          <th>Resolution Score</th>
+          <th>Resolved / Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><strong>#{{ loop.index }}</strong></td>
+          <td><strong>{{ row.ward.name }}</strong><br/><small style="color:#64748b">Pop: {{ "{:,}".format(row.ward.population) }}</small></td>
+          <td>{{ row.ward.city }}</td>
+          <td><strong style="font-size:1.1rem">{{ row.score }}</strong> / 100</td>
+          <td><span class="band-badge {{ row.band.badge_class }}">{{ row.band.symbol }} {{ row.band.label }} ({{ row.band.color_name }})</span></td>
+          <td>{{ row.image_score }}</td>
+          <td>{{ row.complaint_score }}</td>
+          <td>{{ row.resolution_score }}</td>
+          <td>{{ row.resolved_reports }} / {{ row.total_reports }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Sign In · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:480px;margin-top:1.5rem">
+  <div class="card">
+    <h1 style="margin-top:0;font-size:1.45rem">Sign In to CleanTrack</h1>
+    <p style="color:#475569;font-size:0.9rem">Access Citizen reporting, Worker task resolution, or Municipal Officer analytics.</p>
+
+    <form method="POST" action="{{ url_for('auth.login_page', next=request.args.get('next', '')) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input type="email" id="email" name="email" class="form-control" required autofocus />
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" class="form-control" required />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Sign In</button>
+    </form>
+
+    <p style="margin-top:1rem;font-size:0.88rem;text-align:center">
+      New citizen? <a href="{{ url_for('auth.register_page') }}">Create an account</a>
+    </p>
+
+    <div style="margin-top:1rem;padding:0.75rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:0.8rem">
+      <strong>Seeded Demo Accounts:</strong><br/>
+      Citizen: <code>citizen@cleantrack.in</code> / <code>Citizen@123</code><br/>
+      Worker: <code>worker@cleantrack.in</code> / <code>Worker@123</code><br/>
+      Admin: <code>admin@cleantrack.in</code> / <code>Admin@123</code>
+    </div>
+  </div>
+</div>
+{% endblock %}

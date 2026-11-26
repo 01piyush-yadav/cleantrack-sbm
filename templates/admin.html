@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}Municipal Officer Admin Dashboard · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>Municipal Officer Dashboard</h1>
+      <p>AI Mode: <code>{{ model_status.mode }}</code> · Real-time Cleanliness Index, DBSCAN Hotspots & Task Dispatch</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+      <button type="button" class="btn btn-secondary" onclick="recomputeAll()">Recompute Scores & Hotspots</button>
+      <a href="/api/export/csv" class="btn btn-accent">Export CSV</a>
+      <a href="/api/export/pdf" class="btn btn-primary">Export PDF</a>
+    </div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="grid grid-4" style="margin-bottom:1.25rem">
+    <div class="kpi-card">
+      <div class="kpi-label">City Cleanliness Index</div>
+      <div class="kpi-value">{{ avg_ci }} / 100</div>
+      <span class="band-badge {{ city_band.badge_class }}">{{ city_band.symbol }} {{ city_band.label }} ({{ city_band.color_name }})</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Reports Overview</div>
+      <div class="kpi-value">{{ reports|length }}</div>
+      <div class="kpi-sub">{{ unassigned_reports|length }} unassigned problem reports</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">DBSCAN Hotspots</div>
+      <div class="kpi-value" style="color:#b91c1c">{{ hotspots|length }}</div>
+      <div class="kpi-sub">100m radius · 30-day clusters</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Manual Review Queue</div>
+      <div class="kpi-value" style="color:#c2410c">{{ low_conf_reports|length + pending_after_tasks|length }}</div>
+      <div class="kpi-sub">{{ low_conf_reports|length }} low-conf · {{ pending_after_tasks|length }} after-photos</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="grid grid-2" style="margin-bottom:1.25rem">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem">
+        <strong>Submission & Resolution Trend</strong>
+        <select id="analyticsDays" class="form-control" style="width:auto;padding:0.3rem 0.5rem;font-size:0.82rem">
+          <option value="7">Last 7 Days</option>
+          <option value="30" selected>Last 30 Days</option>
+          <option value="90">Last 90 Days</option>
+        </select>
+      </div>
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+    </div>
+    <div class="card">
+      <strong style="display:block;margin-bottom:0.65rem">AI Classification Breakdown</strong>
+      <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Ward Rankings & Drill-down -->
+  <div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0;font-size:1.15rem">Ward Cleanliness Index Rankings</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Ward</th>
+            <th>CI Score</th>
+            <th>Accessible Band</th>
+            <th>Image</th>
+            <th>Complaint</th>
+            <th>Resolution</th>
+            <th>Open / Total</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in ward_rankings %}
+          <tr>
+            <td>#{{ loop.index }}</td>
+            <td><strong>{{ item.ward.name }}</strong></td>
+            <td><strong>{{ item.score }}</strong></td>
+            <td><span class="band-badge {{ item.band.badge_class }}">{{ item.band.symbol }} {{ item.band.label }} ({{ item.band.color_name }})</span></td>
+            <td>{{ item.latest.image_score if item.latest else 100.0 }}</td>
+            <td>{{ item.latest.complaint_score if item.latest else 100.0 }}</td>
+            <td>{{ item.latest.resolution_score if item.latest else 100.0 }}</td>
+            <td>{{ item.open_count }} / {{ item.total_count }}</td>
+            <td>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openWardDrilldown({{ item.ward.id }}, '{{ item.ward.name|e }}')">
+                Inspect Ward
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Task Assignment & Escalation -->
+  <div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0;font-size:1.15rem">Assign / Escalate Reports to Sanitation Workers</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Photo</th>
+            <th>Ward & Coordinates</th>
+            <th>AI Class</th>
+            <th>Status</th>
+            <th>Assign Worker & Priority</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in reports[:25] if r.status != 'Resolved' %}
+          <tr>
+            <td>#{{ r.id }}</td>
+            <td><img src="{{ r.image_path }}" class="thumb-img" alt="Report #{{ r.id }}" /></td>
+            <td>
+              <strong>{{ r.ward.name if r.ward else 'Unassigned' }}</strong><br/>
+              <small>{{ "%.4f"|format(r.lat) }}, {{ "%.4f"|format(r.lng) }}</small>
+            </td>
+            <td>{{ r.ai_label or r.category }} ({{ ((r.ai_confidence or 0)*100)|round|int }}%)</td>
+            <td><span class="status-pill">{{ r.status }}</span></td>
+            <td>
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center">
+                <select id="workerSel_{{ r.id }}" class="form-control" style="width:auto;padding:0.3rem;font-size:0.8rem">
+                  <option value="">Select worker...</option>
+                  {% for w in workers %}
+                    <option value="{{ w.id }}" {% if r.task and r.task.assigned_to == w.id %}selected{% endif %}>{{ w.name }}</option>
+                  {% endfor %}
+                </select>
+                <select id="prioSel_{{ r.id }}" class="form-control" style="width:auto;padding:0.3rem;font-size:0.8rem">
+                  {% for p in ['Low', 'Medium', 'High', 'Critical'] %}
+                    <option value="{{ p }}" {% if (r.task and r.task.priority == p) or (not r.task and p == 'High') %}selected{% endif %}>{{ p }}</option>
+                  {% endfor %}
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" onclick="assignTaskFromRow({{ r.id }})">
+                  {{ "Reassign" if r.task else "Assign" }}
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- AI Review Queues -->
+  <div class="grid grid-2" style="margin-bottom:1.25rem">
+    <div class="card">
+      <h2 style="margin-top:0;font-size:1.1rem">Low-Confidence AI Predictions (&lt; 60%)</h2>
+      {% if low_conf_reports %}
+        {% for r in low_conf_reports %}
+          <div style="border:1px solid #e2e8f0;border-radius:8px;padding:0.75rem;margin-bottom:0.65rem;display:flex;gap:0.75rem;align-items:center">
+            <img src="{{ r.image_path }}" class="thumb-img" alt="Low conf report" />
+            <div style="flex:1">
+              <strong>Report #{{ r.id }}</strong> · {{ r.ward.name if r.ward else 'Patna' }}<br/>
+              <small>Predicted: {{ r.ai_label }} ({{ ((r.ai_confidence or 0)*100)|round|int }}%)</small>
+              <div style="display:flex;gap:0.35rem;margin-top:0.4rem;flex-wrap:wrap">
+                <select id="reviewLabel_{{ r.id }}" class="form-control" style="width:auto;padding:0.25rem;font-size:0.8rem">
+                  {% for cls in ['clean', 'litter', 'overflowing_bin', 'garbage_dump'] %}
+                    <option value="{{ cls }}" {% if r.ai_label == cls %}selected{% endif %}>{{ cls }}</option>
+                  {% endfor %}
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" onclick="reviewLowConfidence({{ r.id }}, 'approve')">Verify Label</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="reviewLowConfidence({{ r.id }}, 'dismiss')">Mark Clean</button>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p style="color:#64748b;margin:0">No low-confidence reports awaiting review.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0;font-size:1.1rem">After-Photo Verification Queue</h2>
+      {% if pending_after_tasks %}
+        {% for t in pending_after_tasks %}
+          <div style="border:1px solid #e2e8f0;border-radius:8px;padding:0.75rem;margin-bottom:0.65rem;display:flex;gap:0.75rem;align-items:center">
+            {% if t.after_image_path %}
+              <img src="{{ t.after_image_path }}" class="thumb-img" alt="After photo" />
+            {% endif %}
+            <div style="flex:1">
+              <strong>Task #{{ t.id }} (Report #{{ t.report_id }})</strong><br/>
+              <small>Worker: {{ t.worker.name if t.worker else '' }} · Remarks: {{ t.remarks or 'None' }}</small>
+              <div style="display:flex;gap:0.4rem;margin-top:0.4rem">
+                <button type="button" class="btn btn-primary btn-sm" onclick="reviewPendingTask({{ t.id }}, 'approve')">Approve Clean</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="reviewPendingTask({{ t.id }}, 'reassign')">Reject & Reassign</button>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p style="color:#64748b;margin:0">All worker after-photos passed automated verification or have been reviewed.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Hotspots & Management -->
+  <div class="grid grid-2">
+    <div class="card">
+      <h2 style="margin-top:0;font-size:1.1rem">Detected Hotspot Clusters (DBSCAN)</h2>
+      {% if hotspots %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Centre (Lat, Lng)</th><th>Radius</th><th>Reports</th></tr></thead>
+            <tbody>
+              {% for h in hotspots %}
+              <tr>
+                <td>#{{ h.id }}</td>
+                <td>{{ "%.5f"|format(h.centre_lat) }}, {{ "%.5f"|format(h.centre_lng) }}</td>
+                <td>{{ h.radius_m }} m</td>
+                <td><span class="band-badge band-critical">■ {{ h.report_count }} reports</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p style="color:#64748b">No active hotspot clusters detected in the last 30 days.</p>
+      {% endif %}
+
+      <h3 style="margin-top:1.25rem;font-size:1rem">Add / Update Ward</h3>
+      <form id="adminAddWardForm">
+        <div class="grid grid-3" style="gap:0.5rem">
+          <input type="text" name="name" class="form-control" placeholder="Ward Name" required />
+          <input type="text" name="city" class="form-control" value="Patna" required />
+          <input type="number" name="population" class="form-control" value="30000" required />
+        </div>
+        <textarea name="boundary" rows="2" class="form-control" style="margin-top:0.5rem" placeholder='{"type":"Polygon","coordinates":[[[85.16,25.61],[85.17,25.61],[85.17,25.62],[85.16,25.62],[85.16,25.61]]]}' required></textarea>
+        <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:0.5rem">Save Ward</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0;font-size:1.1rem">User & Sanitation Staff Management</h2>
+      <form id="adminAddUserForm" style="margin-bottom:1rem">
+        <div class="grid grid-2" style="gap:0.5rem">
+          <input type="text" name="name" class="form-control" placeholder="Full Name" required />
+          <input type="email" name="email" class="form-control" placeholder="Email" required />
+          <input type="text" name="phone" class="form-control" placeholder="Phone" />
+          <select name="role" class="form-control">
+            <option value="worker">Sanitation Worker</option>
+            <option value="citizen">Citizen</option>
+            <option value="admin">Municipal Officer (Admin)</option>
+          </select>
+        </div>
+        <input type="password" name="password" class="form-control" placeholder="Initial Password (min 6 chars)" style="margin-top:0.5rem" required />
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:0.5rem">Add Staff / User</button>
+      </form>
+      <div class="table-wrap" style="max-height:240px;overflow-y:auto">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td>{{ u.name }}</td>
+              <td>{{ u.email }}</td>
+              <td>{{ u.phone or "—" }}</td>
+              <td><span class="role-chip">{{ u.role }}</span></td>
+              <td>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  onclick='openEditUserModal({{ u.id }}, {{ u.name|tojson }}, {{ u.email|tojson }}, {{ (u.phone or "")|tojson }}, {{ u.role|tojson }})'
+                >
+                  Edit
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit User Modal -->
+<div id="editUserModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card" style="max-width:480px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem">
+      <h3 style="margin:0">Edit Member / Admin Details</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditUserModal()">Close</button>
+    </div>
+    <form id="adminEditUserForm">
+      <input type="hidden" id="editUserId" name="user_id" />
+      <div class="form-group">
+        <label for="editUserName">Full Name</label>
+        <input type="text" id="editUserName" name="name" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label for="editUserEmail">Email</label>
+        <input type="email" id="editUserEmail" name="email" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label for="editUserPhone">Phone</label>
+        <input type="text" id="editUserPhone" name="phone" class="form-control" placeholder="+91-98XXXXXXXX" />
+      </div>
+      <div class="form-group">
+        <label for="editUserRole">Role</label>
+        <select id="editUserRole" name="role" class="form-control">
+          <option value="citizen">Citizen</option>
+          <option value="worker">Sanitation Worker</option>
+          <option value="admin">Municipal Officer (Admin)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="editUserPassword">New Password (leave blank to keep existing)</label>
+        <input type="password" id="editUserPassword" name="password" class="form-control" minlength="6" placeholder="Optional new password" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Save Changes</button>
+    </form>
+  </div>
+</div>
+
+<!-- Ward Drill-Down Modal -->
+<div id="wardModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem">
+      <h3 id="wardModalTitle" style="margin:0">Ward Drill-Down</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeWardModal()">Close</button>
+    </div>
+    <div id="wardModalBody"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

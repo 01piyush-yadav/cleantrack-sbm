@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+cleantrack.db
+.env
+static/uploads/report_*.jpg
+static/uploads/report_*.png
+static/uploads/after_*.jpg
+static/uploads/after_*.png

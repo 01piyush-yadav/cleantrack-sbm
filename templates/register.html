@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Register · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:480px;margin-top:1.5rem">
+  <div class="card">
+    <h1 style="margin-top:0;font-size:1.45rem">Create Citizen Account</h1>
+    <p style="color:#475569;font-size:0.9rem">Join Swachh Bharat Mission CleanTrack to submit geotagged cleanliness reports.</p>
+
+    <form method="POST" action="{{ url_for('auth.register_page') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-group">
+        <label for="name">Full Name</label>
+        <input type="text" id="name" name="name" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input type="email" id="email" name="email" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label for="phone">Phone Number (optional)</label>
+        <input type="tel" id="phone" name="phone" class="form-control" placeholder="+91-98XXXXXXXX" />
+      </div>
+      <div class="form-group">
+        <label for="password">Password (min 6 characters)</label>
+        <input type="password" id="password" name="password" class="form-control" minlength="6" required />
+      </div>
+      <div class="form-group">
+        <label for="confirm_password">Confirm Password</label>
+        <input type="password" id="confirm_password" name="confirm_password" class="form-control" minlength="6" required />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Create Account</button>
+    </form>
+
+    <p style="margin-top:1rem;font-size:0.88rem;text-align:center">
+      Already registered? <a href="{{ url_for('auth.login_page') }}">Sign in</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

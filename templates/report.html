@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Report Cleanliness Issue · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>Submit Geotagged Cleanliness Report</h1>
+      <p>Upload or capture a photo, verify GPS pin location, and get instant MobileNetV2 AI classification.</p>
+    </div>
+    <a href="{{ url_for('main.my_reports') }}" class="btn btn-secondary">View My Reports</a>
+  </div>
+
+  <div id="submissionResult" style="display:none;margin-bottom:1rem"></div>
+
+  <div class="grid grid-2">
+    <div class="card">
+      <form id="reportForm" enctype="multipart/form-data">
+        <div class="form-group">
+          <label for="imageInput">1. Photo Evidence (JPG/PNG, max 5 MB)</label>
+          <input type="file" id="imageInput" name="image" accept="image/jpeg,image/png" capture="environment" class="form-control" required />
+          <img id="imagePreview" class="preview-box" alt="Uploaded photo preview" />
+        </div>
+
+        <div class="form-group">
+          <label for="categorySelect">2. Issue Category</label>
+          <select id="categorySelect" name="category" class="form-control" required>
+            <option value="litter">Scattered Litter / Roadside Waste</option>
+            <option value="overflowing_bin">Overflowing Dustbin / Vat</option>
+            <option value="garbage_dump">Illegal Garbage Dump / Pile</option>
+            <option value="clean">Cleanliness Verification / Spot Check</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="wardSelect">3. Ward (Auto-detected from GPS if left blank)</label>
+          <select id="wardSelect" name="ward_id" class="form-control">
+            <option value="">Auto-detect from coordinates</option>
+            {% for ward in wards %}
+              <option value="{{ ward.id }}">{{ ward.name }} ({{ ward.city }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label for="latInput">Latitude</label>
+            <input type="number" step="any" id="latInput" name="lat" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="lngInput">Longitude</label>
+            <input type="number" step="any" id="lngInput" name="lng" class="form-control" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="descInput">4. Description / Landmark</label>
+          <textarea id="descInput" name="description" rows="3" class="form-control" placeholder="e.g., Near NIT Patna Main Gate, Ashok Rajpath"></textarea>
+        </div>
+
+        <button type="submit" id="submitReportBtn" class="btn btn-primary" style="width:100%">
+          Submit Cleanliness Report
+        </button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem">
+        <strong>Drop Pin / Capture GPS</strong>
+        <button type="button" id="detectGpsBtn" class="btn btn-secondary btn-sm">Use My GPS</button>
+      </div>
+      <div id="gpsStatus" style="font-size:0.83rem;color:#475569;margin-bottom:0.65rem">Initializing location...</div>
+      <div id="pickerMap" style="height:400px;border-radius:10px;border:1px solid #cbd5e1"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/report.js') }}"></script>
+{% endblock %}

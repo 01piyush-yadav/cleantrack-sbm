@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Sanitation Worker Tasks · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>Assigned Sanitation Tasks</h1>
+      <p>Navigate to waste coordinates, start cleanup, and upload an "after" photo for automated AI resolution verification.</p>
+    </div>
+    <a href="{{ url_for('main.index') }}" class="btn btn-secondary">Open Live Map</a>
+  </div>
+
+  {% if tasks %}
+    <div class="grid" style="gap:1rem">
+      {% for t in tasks %}
+        {% set rep = t.report %}
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start">
+            {% if rep %}
+              <img src="{{ rep.image_path }}" alt="Report #{{ rep.id }}" style="width:150px;height:112px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0" />
+            {% endif %}
+            <div style="flex:1;min-width:250px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem">
+                <strong>Task #{{ t.id }} · Report #{{ t.report_id }} ({{ rep.ward.name if rep and rep.ward else 'Patna' }})</strong>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                  <span class="band-badge {% if t.priority == 'Critical' %}band-critical{% elif t.priority == 'High' %}band-poor{% elif t.priority == 'Medium' %}band-moderate{% else %}band-clean{% endif %}">
+                    Priority: {{ t.priority }}
+                  </span>
+                  <span class="status-pill">{{ t.status }}</span>
+                </div>
+              </div>
+
+              {% if rep %}
+              <p style="margin:0.4rem 0;font-size:0.88rem;color:#475569">
+                <b>Issue:</b> {{ rep.ai_label or rep.category }}
+                {% if rep.description %} · {{ rep.description }}{% endif %}
+                <br/>
+                <b>Coordinates:</b> {{ "%.5f"|format(rep.lat) }}, {{ "%.5f"|format(rep.lng) }}
+                {% if t.due_at %} · <b>Due:</b> {{ t.due_at.strftime('%d %b %Y, %H:%M') }}{% endif %}
+              </p>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
+                <a href="https://www.google.com/maps/dir/?api=1&destination={{ rep.lat }},{{ rep.lng }}" target="_blank" rel="noopener" class="btn btn-accent btn-sm">
+                  Navigate (Google Maps)
+                </a>
+                <a href="https://www.openstreetmap.org/?mlat={{ rep.lat }}&mlon={{ rep.lng }}#map=17/{{ rep.lat }}/{{ rep.lng }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                  OpenStreetMap Pin
+                </a>
+                {% if t.status == 'Assigned' %}
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="startTask({{ t.id }})">
+                    Mark In Progress
+                  </button>
+                {% endif %}
+              </div>
+              {% endif %}
+
+              {% if t.status != 'Completed' %}
+                <form class="complete-task-form" data-task-id="{{ t.id }}" enctype="multipart/form-data" style="background:#f8fafc;border:1px solid #e2e8f0;padding:0.75rem;border-radius:10px">
+                  <div class="grid grid-2" style="gap:0.75rem">
+                    <div>
+                      <label style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.25rem">Upload "After" Photo (JPG/PNG, max 5MB)</label>
+                      <input type="file" name="after_image" accept="image/jpeg,image/png" capture="environment" class="form-control" required />
+                    </div>
+                    <div>
+                      <label style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.25rem">Completion Remarks</label>
+                      <input type="text" name="remarks" class="form-control" placeholder="e.g., Area swept, waste loaded onto tipper" />
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm" style="margin-top:0.65rem">
+                    Submit After-Photo & Verify Clean
+                  </button>
+                </form>
+              {% else %}
+                <div style="background:#dcfce7;color:#166534;padding:0.6rem 0.85rem;border-radius:8px;font-size:0.85rem;display:flex;align-items:center;gap:0.75rem">
+                  {% if t.after_image_path %}
+                    <img src="{{ t.after_image_path }}" alt="After photo" class="thumb-img" />
+                  {% endif %}
+                  <div>
+                    <strong>Completed {{ "· AI Verified Clean" if t.ai_verified else "· Admin Approved" }}</strong>
+                    {% if t.remarks %}<br/>Remarks: {{ t.remarks }}{% endif %}
+                  </div>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card">
+      <p style="margin:0">No sanitation tasks are currently assigned to your queue.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function startTask(taskId) {
+  try {
+    const res = await apiFetch(`/api/tasks/${taskId}/start`, { method: "POST" });
+    showToast(res.message);
+    setTimeout(() => window.location.reload(), 500);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+document.querySelectorAll(".complete-task-form").forEach((form) => {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const taskId = form.getAttribute("data-task-id");
+    const btn = form.querySelector("button[type='submit']");
+    btn.disabled = true;
+    btn.textContent = "Verifying with AI...";
+    try {
+      const fd = new FormData(form);
+      const res = await apiFetch(`/api/tasks/${taskId}/complete`, {
+        method: "POST",
+        body: fd,
+      });
+      showToast(res.message, !res.auto_closed);
+      setTimeout(() => window.location.reload(), 900);
+    } catch (err) {
+      showToast(err.message, true);
+      btn.disabled = false;
+      btn.textContent = "Submit After-Photo & Verify Clean";
+    }
+  });
+});
+</script>
+{% endblock %}

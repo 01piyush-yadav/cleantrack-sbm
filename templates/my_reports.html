@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}My Reports · CleanTrack SBM{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>My Cleanliness Reports</h1>
+      <p>Track real-time verification, sanitation worker assignment, and resolution progress.</p>
+    </div>
+    <a href="{{ url_for('main.report_page') }}" class="btn btn-primary">+ New Report</a>
+  </div>
+
+  {% if notifications %}
+  <div class="card" style="margin-bottom:1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+      <strong>Recent Notifications</strong>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="markAllRead()">Mark All Read</button>
+    </div>
+    <ul style="margin:0;padding-left:1.2rem;font-size:0.88rem">
+      {% for n in notifications[:6] %}
+        <li style="margin-bottom:0.25rem;{% if not n.is_read %}font-weight:600;{% endif %}">
+          {{ n.message }} <small style="color:#64748b">({{ n.created_at.strftime('%d %b, %H:%M') }})</small>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% set stages = ['Submitted', 'Verified by AI', 'Assigned', 'In Progress', 'Resolved'] %}
+
+  {% if reports %}
+    <div class="grid" style="gap:1rem">
+      {% for r in reports %}
+        {% set current_idx = stages.index(r.status) if r.status in stages else 0 %}
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start">
+            <img src="{{ r.image_path }}" alt="Report #{{ r.id }}" style="width:140px;height:105px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0" />
+            <div style="flex:1;min-width:240px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem">
+                <strong>Report #{{ r.id }} · {{ r.ward.name if r.ward else 'Patna' }}</strong>
+                <span class="status-pill">{{ r.status }}</span>
+              </div>
+              <div style="font-size:0.86rem;color:#475569;margin:0.3rem 0">
+                <b>Category:</b> {{ r.category }} ·
+                <b>AI Class:</b> {{ r.ai_label or 'Pending' }}
+                {% if r.ai_confidence is not none %}({{ (r.ai_confidence * 100)|round|int }}% confidence){% endif %}
+                {% if r.needs_review %}
+                  <span class="status-pill status-review">Low Confidence — Admin Review</span>
+                {% endif %}
+              </div>
+              {% if r.description %}
+                <div style="font-size:0.86rem">{{ r.description }}</div>
+              {% endif %}
+              <div style="font-size:0.78rem;color:#64748b;margin-top:0.25rem">
+                Submitted: {{ r.created_at.strftime('%d %b %Y, %H:%M') }} · Coords: {{ "%.5f"|format(r.lat) }}, {{ "%.5f"|format(r.lng) }}
+              </div>
+
+              <div class="timeline" aria-label="Report Status Timeline">
+                {% for st in stages %}
+                  {% set s_idx = loop.index0 %}
+                  <div class="timeline-step {% if s_idx < current_idx or r.status == 'Resolved' %}done{% elif s_idx == current_idx %}current{% endif %}">
+                    <div class="timeline-dot">{% if s_idx < current_idx or r.status == 'Resolved' %}✓{% else %}{{ loop.index }}{% endif %}</div>
+                    <div class="timeline-label">{{ st }}</div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              {% if r.task and r.task.after_image_path %}
+                <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:0.75rem">
+                  <img src="{{ r.task.after_image_path }}" alt="After cleanup" class="thumb-img" />
+                  <div style="font-size:0.83rem">
+                    <strong>Cleanup Photo Uploaded</strong> ({{ "AI Verified Clean" if r.task.ai_verified else r.task.status }})
+                    {% if r.task.remarks %}<br/>Remarks: {{ r.task.remarks }}{% endif %}
+                  </div>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card">
+      <p style="margin:0">You haven't submitted any reports yet. Click <strong>+ New Report</strong> to help keep your ward clean!</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function markAllRead() {
+  try {
+    await apiFetch("/api/notifications/read", { method: "POST" });
+    showToast("Notifications marked as read.");
+    setTimeout(() => window.location.reload(), 500);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+</script>
+{% endblock %}
